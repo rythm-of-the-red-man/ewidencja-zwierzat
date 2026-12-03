@@ -1,0 +1,49 @@
+name: Instalator Windows
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Narzędzia i zależności
+        run: |
+          rustc --version
+          pnpm install --frozen-lockfile
+      - name: Testy interfejsu
+        run: |
+          pnpm typecheck
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pnpm test
+      - name: Testy bazy, przyjęć i zdjęć
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - name: Porównanie schematu Diesel
+        working-directory: src-tauri
+        run: |
+          cargo install diesel_cli --version 2.3.14 --locked --no-default-features --features sqlite-bundled
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          diesel migration run --database-url "$env:RUNNER_TEMP/schema.sqlite3"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          rustfmt --edition 2021 src/schema.rs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git diff --exit-code -- src/schema.rs
+      - name: Zbuduj instalator x64 z WebView2
+        run: pnpm tauri build --ci --bundles nsis -- --locked
+      - name: Zainstaluj EXE i sprawdź pierwsze uruchomienie
+        run: python .github/scripts/check_windows_installer.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ewidencja-windows-x64
+          path: src-tauri/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
