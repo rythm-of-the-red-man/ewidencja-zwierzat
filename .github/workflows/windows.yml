@@ -1,4 +1,4 @@
-name: Instalator Windows
+name: Instalatory Ewidencji
 on:
   push:
   pull_request:
@@ -49,3 +49,71 @@ jobs:
           name: ewidencja-windows-x64
           path: src-tauri/target/release/bundle/nsis/*-setup.exe
           if-no-files-found: error
+
+  macos:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Zbuduj DMG dla komputerów Mac z układem Apple
+        run: |
+          rustup target add aarch64-apple-darwin
+          pnpm tauri build --ci --target aarch64-apple-darwin --bundles dmg -- --locked
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ewidencja-macos-arm64
+          path: src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    concurrency: release-${{ github.ref }}
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ewidencja-windows-x64
+          path: windows
+      - uses: actions/download-artifact@v4
+        with:
+          name: ewidencja-macos-arm64
+          path: macos
+      - name: Opublikuj oba instalatory jako jedno wydanie
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          [[ "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          version="${tag#v}"
+          exe="ewidencja-schroniska-windows-x64.exe"
+          dmg="ewidencja-schroniska-macos-arm64.dmg"
+          mv "windows/Ewidencja schroniska_${version}_x64-setup.exe" "$exe"
+          mv "macos/Ewidencja schroniska_${version}_aarch64.dmg" "$dmg"
+          test -s "$exe"
+          test -s "$dmg"
+
+          if gh release view "$tag" --json isDraft,assets > release.json; then
+            if jq -e '.isDraft == false' release.json >/dev/null; then
+              jq -e --arg exe "$exe" --arg dmg "$dmg" \
+                '([.assets[] | select(.state == "uploaded" and .size > 0) | .name] | contains([$exe, $dmg]))' release.json
+              exit 0
+            fi
+          else
+            gh release create "$tag" --verify-tag --draft --title "Ewidencja schroniska $version" --generate-notes
+          fi
+          gh release upload "$tag" "$exe" "$dmg" --clobber
+          release_id=$(gh release view "$tag" --json databaseId --jq .databaseId)
+          gh api --method PATCH "repos/$GH_REPO/releases/$release_id" \
+            -F draft=false -F prerelease=false -f make_latest=legacy --silent
