@@ -6,7 +6,7 @@ Bezpłatna aplikacja na macOS i Windows 11 do prowadzenia kartoteki zwierząt w 
 
 | Chcę… | Gdzie przejść |
 |---|---|
-| Przetestować aplikację | Na Windows 11 x64 pobierz artefakt `ewidencja-windows-x64` z udanego przebiegu, po zalogowaniu na GitHub. Na macOS pakiet testowy DMG można zbudować ze źródeł. [Instalator Windows](https://github.com/rythm-of-the-red-man/ewidencja-zwierzat/actions/workflows/windows.yml?query=branch%3Amain) · [Budowanie DMG](CONTRIBUTING.md#budowanie-instalatora) |
+| Pobrać program | W publicznym wydaniu wybierz instalator EXE dla Windows 11 x64 lub DMG dla Maca z układem Apple. Do czasu pierwszej publikacji instalator Windows jest dostępny dla zalogowanych w artefaktach CI. [Wydania programu](https://github.com/rythm-of-the-red-man/ewidencja-zwierzat/releases) · [Testowe kompilacje Windows](https://github.com/rythm-of-the-red-man/ewidencja-zwierzat/actions/workflows/windows.yml?query=branch%3Amain) |
 | Prowadzić ewidencję w schronisku | Przyjęcie, opieka weterynaryjna, dom tymczasowy, spacery, wydanie i przenoszenie danych krok po kroku. [Instrukcja dla schroniska](docs/instrukcja-uzytkownika.md) |
 | Zgłosić problem | Podaj wersję aplikacji, system i kroki na fikcyjnych danych. [Zgłoszenia na GitHubie](https://github.com/rythm-of-the-red-man/ewidencja-zwierzat/issues) |
 | Pomóc w rozwoju | Możesz poprawić opis, przetestować scenariusz na swoim systemie albo przesłać zmianę w kodzie. [Jak wysłać pierwszą poprawkę](CONTRIBUTING.md) |

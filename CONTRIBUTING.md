@@ -82,4 +82,10 @@ W zakładce **Checks** znajdziesz wyniki CI. Przy pierwszym zgłoszeniu z forka 
 
 Na macOS wykonaj `pnpm tauri build --ci --bundles dmg -- --locked`. Pakiet DMG znajdziesz w `src-tauri/target/release/bundle/dmg/`.
 
-Na Windows x64 wykonaj `pnpm tauri build --ci --bundles nsis -- --locked`. Instalator EXE trafi do `src-tauri/target/release/bundle/nsis/`. Oba pakiety zawierają migracje i silnik SQLite. Workflow Windows sprawdza pierwszą instalację i otwarcie bazy. Uruchamia się po pushu, przy PR i na żądanie z menu **Actions → Instalator Windows → Run workflow** dla osób z odpowiednimi uprawnieniami. [Konfiguracja CI](.github/workflows/windows.yml)
+Na Windows x64 wykonaj `pnpm tauri build --ci --bundles nsis -- --locked`. Instalator EXE trafi do `src-tauri/target/release/bundle/nsis/`. Oba pakiety zawierają migracje i silnik SQLite. Zadanie Windows sprawdza pierwszą instalację i otwarcie bazy. Uruchamia się po pushu, przy PR i na żądanie z menu **Actions → Instalatory Ewidencji → Run workflow** dla osób z odpowiednimi uprawnieniami. [Konfiguracja CI](.github/workflows/windows.yml)
+
+### Publikacja instalatorów dla schronisk
+
+Zaktualizuj wersję w `package.json`, `src-tauri/tauri.conf.json` i `src-tauri/Cargo.toml` oraz plik `src-tauri/Cargo.lock`. Po włączeniu zmian do `main` oznacz wybrany commit tagiem (np. `git tag v0.14.0 <commit>`) i wypchnij ten tag (`git push origin v0.14.0`). Numer w tagu musi odpowiadać wersji obu instalatorów.
+
+GitHub Actions sprawdza instalator Windows x64, buduje DMG dla Apple Silicon i publikuje oba pliki razem w GitHub Releases. Zwykłe pushe i pull requesty nadal służą do testowania. Strona pobierania na schronisko.io odczytuje wydanie wskazane przez GitHuba jako **Latest**. [Wydania programu](https://github.com/rythm-of-the-red-man/ewidencja-zwierzat/releases)

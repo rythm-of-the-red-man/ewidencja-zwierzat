@@ -2,8 +2,12 @@
 
 ## Instalacja wersji testowej
 
-- **macOS.** Otwórz testowy plik DMG i przeciągnij aplikację do katalogu Aplikacje. Jeśli chcesz zbudować pakiet samodzielnie, skorzystaj z [instrukcji budowania DMG](../CONTRIBUTING.md#budowanie-instalatora).
-- **Windows 11 x64.** Zaloguj się na GitHub i otwórz ostatni udany przebieg na gałęzi `main`. W sekcji **Artifacts** pobierz `ewidencja-windows-x64`, rozpakuj ZIP i uruchom instalator EXE. [Przebiegi instalatora Windows](https://github.com/rythm-of-the-red-man/ewidencja-zwierzat/actions/workflows/windows.yml?query=branch%3Amain)
+Pobierz instalator z publicznego wydania oznaczonego **Latest**. [Wydania Ewidencji schroniska](https://github.com/rythm-of-the-red-man/ewidencja-zwierzat/releases)
+
+- **Mac z układem Apple (seria M).** Otwórz plik DMG i przeciągnij aplikację do katalogu Aplikacje.
+- **Windows 11 x64.** Otwórz plik EXE i przejdź przez kolejne ekrany instalatora.
+
+Do czasu pierwszego wydania zalogowani użytkownicy GitHuba mogą pobrać testowy instalator Windows z sekcji **Artifacts** w udanym przebiegu na gałęzi `main`. Rozpakuj pobrany ZIP. [Przebiegi instalatora Windows](https://github.com/rythm-of-the-red-man/ewidencja-zwierzat/actions/workflows/windows.yml?query=branch%3Amain)
 
 Wydania testowe są udostępniane bez certyfikatu dystrybucyjnego. Instalator Windows zawiera WebView2. Po instalacji możesz pracować bez połączenia z internetem.
 
