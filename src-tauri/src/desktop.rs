@@ -242,6 +242,44 @@ async fn choose_and_attach_photo(
     .map_err(|_| "Nie udało się załączyć zdjęcia.")?
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum RecoveryResource {
+    Releases,
+    Issues,
+    Folder,
+}
+
+// These actions must work even when Database::with cannot open the registry.
+#[tauri::command]
+async fn open_recovery_resource(
+    database: State<'_, Database>,
+    target: RecoveryResource,
+) -> db::Result<()> {
+    let (resource, message) = match target {
+        RecoveryResource::Releases => (
+            std::ffi::OsString::from(
+                "https://github.com/rythm-of-the-red-man/ewidencja-zwierzat/releases",
+            ),
+            "Nie udało się otworzyć strony wydań. Sprawdź domyślną przeglądarkę.",
+        ),
+        RecoveryResource::Issues => (
+            std::ffi::OsString::from(
+                "https://github.com/rythm-of-the-red-man/ewidencja-zwierzat/issues",
+            ),
+            "Nie udało się otworzyć strony zgłoszeń. Sprawdź domyślną przeglądarkę.",
+        ),
+        RecoveryResource::Folder => (
+            database.directory.clone()?.into_os_string(),
+            "Nie udało się otworzyć folderu danych. Sprawdź uprawnienia do folderu.",
+        ),
+    };
+    tauri::async_runtime::spawn_blocking(move || open::that(resource))
+        .await
+        .map_err(|_| message)?
+        .map_err(|_| message.into())
+}
+
 #[tauri::command]
 async fn open_shelter_regulation(regulation: Option<String>) -> db::Result<()> {
     let source = match regulation.as_deref() {
@@ -340,6 +378,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            open_recovery_resource,
             list_outing_dogs,
             save_outing_group,
             list_outings,

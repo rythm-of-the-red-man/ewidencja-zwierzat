@@ -30,6 +30,88 @@ beforeEach(() => {
     throw new Error('Nieoczekiwana komenda: ' + cmd)
   })
 })
+it('po błędzie otwarcia daje dostęp do pomocy bez kartoteki i ponawia też odczyt spraw', async () => {
+  let blocked = true
+  let workReads = 0
+  call.mockImplementation(async (cmd) => {
+    if (cmd === 'get_worklist') workReads++
+    if (cmd === 'open_recovery_resource') return
+    if (blocked) throw 'Struktura bazy jest niezgodna z tą wersją aplikacji.'
+    return cmd === 'list_animals' ? [row] : []
+  })
+  const view = mount(App)
+  await flushPromises()
+  expect(view.get('[role=alert]').text()).toContain('Struktura bazy')
+  expect(view.find('[data-test=new]').exists()).toBe(false)
+  expect(view.find('[role=search]').exists()).toBe(false)
+  expect(view.get('[data-test=open-work]').attributes('disabled')).toBeDefined()
+  expect(view.text()).not.toContain('Kartoteka jest pusta')
+  for (const target of ['releases', 'folder', 'issues']) {
+    await view.get(`[data-test=recovery-${target}]`).trigger('click')
+    await flushPromises()
+    expect(call).toHaveBeenCalledWith('open_recovery_resource', { target })
+  }
+  expect(view.get('[data-test=recovery-details]').text()).toContain(
+    'Struktura bazy',
+  )
+  expect(view.get('[data-test=recovery-details]').text()).not.toContain('Luna')
+  const before = workReads
+  blocked = false
+  await view.get('[data-test=recovery-retry]').trigger('click')
+  await flushPromises()
+  expect(workReads).toBeGreaterThan(before)
+  expect(view.text()).toContain('Luna')
+  expect(view.find('[data-test=recovery-folder]').exists()).toBe(false)
+  expect(
+    view.get('[data-test=open-work]').attributes('disabled'),
+  ).toBeUndefined()
+  view.unmount()
+})
+
+it('gdy nie uda się otworzyć folderu, zachowuje pierwotny błąd i możliwość ponowienia', async () => {
+  call.mockImplementation(async (cmd) => {
+    if (cmd === 'open_recovery_resource') throw 'Nie można otworzyć folderu.'
+    throw 'Nie można odczytać formatu bazy.'
+  })
+  const view = mount(App)
+  await flushPromises()
+  await view.get('[data-test=recovery-folder]').trigger('click')
+  await flushPromises()
+  expect(view.text()).toContain('Nie można otworzyć folderu.')
+  expect(view.text()).toContain('Nie można odczytać formatu bazy.')
+  expect(
+    view.get('[data-test=recovery-retry]').attributes('disabled'),
+  ).toBeUndefined()
+  view.unmount()
+})
+
+it('błąd wyszukiwania po otwarciu bazy nie blokuje kartoteki', async () => {
+  const view = mount(App)
+  await flushPromises()
+  call.mockRejectedValueOnce('Nie udało się wyszukać zwierzęcia.')
+  await view.get('#search').setValue('Figa')
+  await view.get('[role=search]').trigger('submit')
+  await flushPromises()
+  expect(view.get('[role=alert]').text()).toContain('Nie udało się wyszukać')
+  expect(view.find('[data-test=recovery-retry]').exists()).toBe(false)
+  expect(
+    view.get('[data-test=open-settings]').attributes('disabled'),
+  ).toBeUndefined()
+  expect(view.get('#search').element).toHaveProperty('value', 'Figa')
+  view.unmount()
+})
+
+it('po odmowie dostępu do schowka umożliwia ręczne skopiowanie opisu', async () => {
+  call.mockRejectedValue('Brak historii migracji.')
+  const view = mount(App, { attachTo: document.body })
+  await flushPromises()
+  await view.get('[data-test=recovery-copy]').trigger('click')
+  await flushPromises()
+  expect(view.get('[role=status]').text()).toContain('Ctrl+C')
+  expect(window.getSelection()?.toString()).toContain('Brak historii migracji.')
+  view.unmount()
+})
+
 it('wybiera gatunek i zachowuje formularz po błędzie zapisu', async () => {
   const view = mount(App)
   await view.get('[data-test="new"]').trigger('click')

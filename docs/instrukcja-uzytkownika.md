@@ -11,6 +11,16 @@ Do czasu pierwszego wydania zalogowani użytkownicy GitHuba mogą pobrać testow
 
 Wydania testowe są udostępniane bez certyfikatu dystrybucyjnego. Instalator Windows zawiera WebView2. Po instalacji możesz pracować bez połączenia z internetem.
 
+## Gdy kartoteka się nie otwiera
+
+Komunikat o niezgodnej strukturze bazy nie oznacza, że kartoteka jest pusta. Nie usuwaj ani nie przenoś plików z folderu danych.
+
+1. Jeśli problem wystąpił po zmianie wersji, wybierz **Zobacz wydania programu**. W starszej wersji możesz otworzyć [stronę wydań](https://github.com/rythm-of-the-red-man/ewidencja-zwierzat/releases) bezpośrednio. Jeśli jest nowsze wydanie, zamknij aplikację, zainstaluj je i ponownie otwórz kartotekę na tym samym koncie systemowym.
+2. Jeśli przyczyną był chwilowy brak dostępu do plików, po przywróceniu dostępu wybierz **Ponów odczyt kartoteki**.
+3. Jeśli problem się powtarza, wybierz **Kopiuj szczegóły**, a następnie **Zgłoś problem**. Sprawdź opis przed wklejeniem. Zgłoszenia są publiczne. Nie załączaj plików kartoteki, zdjęć ani danych osobowych.
+
+Przycisk **Otwórz folder danych** pokazuje położenie plików na komputerze. Nie wysyła ich i nie tworzy eksportu.
+
 ## Przyjęcie zwierzęcia i praca z kartą
 
 Wybierz **Przyjmij zwierzę**, wskaż gatunek i faktyczną datę przyjęcia. Przy opcji **Inny gatunek** wpisz jego nazwę. Pozostałe pola są pogrupowane w rozwijanych sekcjach. Możesz je wypełnić teraz lub później w karcie. W kartotece przy każdym zwierzęciu widać gatunek, numer ewidencyjny i status pobytu. Wyszukiwanie obejmuje numer ewidencyjny, czip, imię i gatunek. Jeśli zwierzę mogło już przebywać w schronisku, wybierz **Sprawdź w kartotece** w formularzu przyjęcia. Porównaj gatunek, numer i czip znalezionych zwierząt. Po potwierdzeniu tożsamości możesz zapisać kolejny pobyt w istniejącej karcie. Przycisk **Wróć do wpisywania** zachowuje szkic, gdy przypadkowo wybierzesz wyjście z formularza.

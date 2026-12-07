@@ -1,7 +1,102 @@
 use diesel::{connection::SimpleConnection, prelude::*};
+use diesel_migrations::{embed_migrations, MigrationHarness};
 use ewidencja::db;
 use std::fs;
 use tempfile::tempdir;
+
+fn foster_v25(dir: &std::path::Path, legacy: bool) -> SqliteConnection {
+    let path = dir.join(db::FILENAME);
+    let mut c = SqliteConnection::establish(path.to_str().unwrap()).unwrap();
+    const MIGRATIONS: diesel_migrations::EmbeddedMigrations = embed_migrations!("migrations");
+    for _ in 0..24 {
+        c.run_next_migration(MIGRATIONS).unwrap();
+    }
+    if legacy {
+        c.batch_execute(include_str!("../compat/0025_foster_without_voided.sql"))
+            .unwrap();
+        c.batch_execute("INSERT INTO __diesel_schema_migrations(version) VALUES('0025')")
+            .unwrap();
+    } else {
+        c.run_next_migration(MIGRATIONS).unwrap();
+    }
+    c.batch_execute(
+        "INSERT INTO animals(id,species,name) VALUES('a','dog','Figa');
+         INSERT INTO stays(id,animal_id,admitted_on,request_id) VALUES('s','a','2025-01-01','r');
+         INSERT INTO foster_placements(id,revision,stay_id,started_on,returned_on,caregiver_name,
+            caregiver_surname,caregiver_address,recorded_at) VALUES
+            ('f',1,'s','2025-01-22',NULL,'Anna','Test','Testowa 1','2025-01-22T09:00:00Z'),
+            ('f',2,'s','2025-01-22','2025-01-25','Maria','Test','Testowa 2','2025-01-25T11:00:00Z');",
+    ).unwrap();
+    c
+}
+
+#[test]
+fn upgrades_legacy_foster_v25_without_losing_revisions() {
+    use ewidencja::schema::foster_placements::dsl::*;
+    let dir = tempdir().unwrap();
+    drop(foster_v25(dir.path(), true));
+    let mut c = db::open(dir.path()).unwrap();
+    let rows = foster_placements
+        .order(revision)
+        .select((revision, caregiver_name, returned_on, recorded_at, voided))
+        .load::<(i32, Option<String>, Option<String>, String, bool)>(&mut c)
+        .unwrap();
+    assert_eq!(
+        rows,
+        vec![
+            (
+                1,
+                Some("Anna".into()),
+                None,
+                "2025-01-22T09:00:00Z".into(),
+                false
+            ),
+            (
+                2,
+                Some("Maria".into()),
+                Some("2025-01-25".into()),
+                "2025-01-25T11:00:00Z".into(),
+                false
+            ),
+        ]
+    );
+    drop(c);
+    let mut reopened = db::open(dir.path()).unwrap();
+    assert_eq!(
+        ewidencja::admission::list(&mut reopened, "").unwrap().len(),
+        1
+    );
+}
+
+#[test]
+fn released_foster_v25_preserves_withdrawals() {
+    use ewidencja::schema::foster_placements::dsl::*;
+    let dir = tempdir().unwrap();
+    let mut c = foster_v25(dir.path(), false);
+    c.batch_execute("UPDATE foster_placements SET voided=1 WHERE revision=2")
+        .unwrap();
+    drop(c);
+    let mut c = db::open(dir.path()).unwrap();
+    assert!(foster_placements
+        .filter(revision.eq(2))
+        .select(voided)
+        .first::<bool>(&mut c)
+        .unwrap());
+}
+
+#[test]
+fn unknown_foster_v25_is_never_rebuilt() {
+    let dir = tempdir().unwrap();
+    let mut c = foster_v25(dir.path(), true);
+    c.batch_execute("ALTER TABLE foster_placements ADD COLUMN unexpected TEXT")
+        .unwrap();
+    drop(c);
+    let path = dir.path().join(db::FILENAME);
+    let before = fs::read(&path).unwrap();
+    assert!(db::open(dir.path()).is_err());
+    assert_eq!(before, fs::read(&path).unwrap());
+}
+
 fn old(dir: &std::path::Path) {
     let path = dir.join(db::FILENAME);
     let mut c = SqliteConnection::establish(path.to_str().unwrap()).unwrap();
