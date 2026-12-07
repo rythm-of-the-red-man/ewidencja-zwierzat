@@ -2,6 +2,7 @@
 # Run only in the isolated macos-signing job. No project code runs with the key.
 set +x
 set -euo pipefail
+trap 'echo "::error::Błąd kroku podpisywania w wierszu $LINENO." >&2' ERR
 umask 077
 : "${APPLE_CERTIFICATE:?Brak APPLE_CERTIFICATE w macos-signing}"
 : "${APPLE_CERTIFICATE_PASSWORD:?Brak APPLE_CERTIFICATE_PASSWORD w macos-signing}"
@@ -34,18 +35,29 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 1' INT TERM
 
+echo "Przygotowanie tymczasowego pęku kluczy"
 keychain_password=$(openssl rand -hex 32)
 security create-keychain -p "$keychain_password" "$keychain"
 security set-keychain-settings -lut 3600 "$keychain"
 security unlock-keychain -p "$keychain_password" "$keychain"
+# The hosted runner may not search a keychain created outside ~/Library/Keychains.
+# Keep the existing keychains available for the Apple certificate chain.
+search_list=("$keychain")
+security list-keychains -d user > "$work/search-list"
+while IFS= read -r path; do
+  if [[ -n "$path" && "$path" != "$keychain" ]]; then search_list+=("$path"); fi
+done < <(sed -E 's/^[[:space:]]*"//;s/"[[:space:]]*$//' "$work/search-list")
+security list-keychains -d user -s "${search_list[@]}"
+echo "Import certyfikatu i przyznanie dostępu narzędziu codesign"
 printf '%s' "$APPLE_CERTIFICATE" | base64 -D > "$work/identity.p12"
-security import "$work/identity.p12" -k "$keychain" -f pkcs12 -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+security import "$work/identity.p12" -k "$keychain" -f pkcs12 -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
 rm "$work/identity.p12"
 unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD
 security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain" >/dev/null
 unset keychain_password
 
 # Select a single valid distribution key, never an ad-hoc or development identity.
+echo "Weryfikacja tożsamości Developer ID Application"
 identity=$(security find-identity -v -p codesigning "$keychain" | grep '"Developer ID Application: ' || true)
 if [[ -z "$identity" || "$identity" == *$'\n'* ]]; then
   echo 'Plik P12 musi zawierać jeden ważny certyfikat Developer ID Application z kluczem prywatnym.' >&2
@@ -55,15 +67,18 @@ fingerprint=$(awk '{print $2}' <<< "$identity")
 team=$(sed -En 's/.*\(([A-Z0-9]{10})\)".*/\1/p' <<< "$identity")
 [[ "$fingerprint" =~ ^[0-9A-Fa-f]{40}$ && "$team" =~ ^[A-Z0-9]{10}$ ]]
 
-codesign --force --keychain "$keychain" --sign "$fingerprint" --options runtime --timestamp "$app"
+echo "Podpisywanie aplikacji"
+codesign --force --sign "$fingerprint" --options runtime --timestamp "$app"
 codesign --verify --deep --strict --verbose=2 "$app"
 ln -s /Applications app/Applications
 dmg="$work/${product}_${version}_aarch64.dmg"
 hdiutil create -volname "$product" -srcfolder app -format UDZO "$dmg"
-codesign --keychain "$keychain" --sign "$fingerprint" --timestamp "$dmg"
+echo "Podpisywanie obrazu DMG"
+codesign --sign "$fingerprint" --timestamp "$dmg"
 security delete-keychain "$keychain"
 codesign --verify --strict --verbose=2 "$dmg"
 
+echo "Notaryzacja obrazu DMG"
 xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" \
   --team-id "$team" --wait --timeout 35m --output-format json > "$work/submission.json"
 unset APPLE_ID APPLE_PASSWORD
