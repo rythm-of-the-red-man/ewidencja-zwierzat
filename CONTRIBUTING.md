@@ -86,6 +86,8 @@ Na Windows x64 wykonaj `pnpm tauri build --ci --bundles nsis -- --locked`. Insta
 
 ### Publikacja instalatorów dla schronisk
 
+Przed pierwszym wydaniem skonfiguruj [podpisywanie i notaryzację macOS](docs/podpisywanie-macos.md). Dotyczy to wyłącznie osoby publikującej. Do rozwoju aplikacji i wysyłania PR-ów nie potrzebujesz certyfikatu ani dostępu do sekretów.
+
 Zaktualizuj wersję w `package.json`, `src-tauri/tauri.conf.json` i `src-tauri/Cargo.toml` oraz plik `src-tauri/Cargo.lock`. Po włączeniu zmian do `main` oznacz wybrany commit tagiem (np. `git tag v0.14.0 <commit>`) i wypchnij ten tag (`git push origin v0.14.0`). Numer w tagu musi odpowiadać wersji obu instalatorów.
 
 GitHub Actions sprawdza instalator Windows x64, buduje DMG dla Apple Silicon i publikuje oba pliki razem w GitHub Releases. Zwykłe pushe i pull requesty nadal służą do testowania. Strona pobierania na schronisko.io odczytuje wydanie wskazane przez GitHuba jako **Latest**. [Wydania programu](https://github.com/rythm-of-the-red-man/ewidencja-zwierzat/releases)

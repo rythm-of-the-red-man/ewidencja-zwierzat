@@ -3,6 +3,11 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      sign_macos:
+        description: Podpisz i sprawdź DMG z main bez publikacji
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -51,29 +56,66 @@ jobs:
           if-no-files-found: error
 
   macos:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: >-
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.sign_macos)
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Zbuduj DMG dla komputerów Mac z układem Apple
+      - name: Zbuduj aplikację dla komputerów Mac z układem Apple
         run: |
+          set -euo pipefail
           rustup target add aarch64-apple-darwin
-          pnpm tauri build --ci --target aarch64-apple-darwin --bundles dmg -- --locked
-      - uses: actions/upload-artifact@v4
+          pnpm tauri build --ci --target aarch64-apple-darwin --bundles app -- --locked
+          tar -czf macos-app.tar.gz -C src-tauri/target/aarch64-apple-darwin/release/bundle/macos 'Ewidencja schroniska.app'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: macos-app-for-signing
+          path: macos-app.tar.gz
+          retention-days: 1
+          if-no-files-found: error
+
+  sign-macos:
+    needs: macos
+    runs-on: macos-15
+    environment: macos-signing
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: macos-app-for-signing
+      - name: Rozpakuj aplikację z tego samego przebiegu
+        run: |
+          mkdir app
+          tar -xzf macos-app.tar.gz -C app
+      - name: Podpisz aplikację i DMG, uzyskaj notaryzację Apple i sprawdź Gatekeeper
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+        run: bash .github/scripts/sign_macos.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ewidencja-macos-arm64
-          path: src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
+          path: verified/*.dmg
           if-no-files-found: error
 
   publish:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: [windows, macos]
+    needs: [windows, sign-macos]
     runs-on: ubuntu-latest
     concurrency: release-${{ github.ref }}
     permissions:
