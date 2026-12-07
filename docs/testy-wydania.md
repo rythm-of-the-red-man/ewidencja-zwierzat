@@ -61,6 +61,7 @@ Na każdym komputerze otwórz terminal w katalogu, w którym aplikacja zapisała
 | Co się zmieniło | Krótka próba i spodziewany wynik |
 |---|---|
 | Schemat bazy lub instalator | Na osobnym profilu testowym zainstaluj poprzednie wydanie, zapisz kartę ze zdjęciem i zamknij program. Zainstaluj nowe wydanie na poprzednim. Po restarcie odszukaj tę samą kartę, otwórz zdjęcie i zapisz nowy wpis. |
+| Błąd otwierania kartoteki | Wyłącznie na pustym profilu testowym użyj sztucznej bazy z nieobsługiwaną wersją. Sprawdź, czy zamiast przyjęcia zwierzęcia widzisz ekran pomocy. Otwórz folder danych, stronę wydań i stronę zgłoszeń bez wysyłania zgłoszenia. Skopiuj szczegóły i sprawdź, czy nie zawierają ścieżek ani danych z kart. Ponów odczyt i sprawdź, czy plik pozostał niezmieniony. |
 | Wypisy i skany | Po podstawowej próbie zakończ pobyt Borysa, dodaj **Wypis przekazany na papierze** z datą D i testowym skanem. Po przeniesieniu ZIP-a otwórz skan przy tym wydaniu. Osobno uzupełnij pominiętą czynność z pierwszego pobytu Łatki i wystaw korektę. Tylko wersja 2 ma zawierać dopisaną czynność. |
 | Import, eksport lub systemowe okna plików | Anuluj eksport w oknie zapisu. Sprawdź, że poprzedni ZIP daje się wczytać do podglądu. Przygotuj uszkodzoną kopię ZIP i spróbuj ją wczytać. Aplikacja powinna zgłosić błąd, a liczby kart i pobytów oraz zachowane wypisy pozostać dostępne. |
 

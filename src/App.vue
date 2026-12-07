@@ -5,6 +5,7 @@ import AnimalCard from './registry/AnimalCard.vue'
 import { applyFosterChange, type FosterChange } from './registry/foster'
 import OutingsView from './registry/OutingsView.vue'
 import DataTransfer from './registry/DataTransfer.vue'
+import RegistryRecovery from './registry/RegistryRecovery.vue'
 import IssuerSettings from './registry/IssuerSettings.vue'
 import WorkList from './registry/WorkList.vue'
 import AnimalWorkGroups from './registry/AnimalWorkGroups.vue'
@@ -47,6 +48,10 @@ const restricted = computed(
 )
 const workMode = ref<'gaps' | 'deadlines'>('gaps')
 const listError = ref('')
+const startupError = ref('')
+const recoveryVisible = computed(
+  () => page.value === 'list' && !!startupError.value,
+)
 const loading = ref(true)
 const work = ref<WorkItem[]>([])
 const expandedAnimals = ref(new Set<string>())
@@ -109,6 +114,7 @@ const cardWork = computed(() =>
 )
 let workRevision = 0
 async function refreshWork() {
+  if (startupError.value) return
   currentDay.value = today()
   const token = ++workRevision
   workLoading.value = true
@@ -165,14 +171,22 @@ async function refresh(searchOnly = false) {
     const found = q ? await registry.list(q) : rows
     if (token === revision) {
       allLoaded = true
+      startupError.value = ''
       all.value = rows
       matches.value = found
     }
   } catch (e) {
-    if (token === revision) listError.value = errorMessage(e)
+    if (token === revision) {
+      listError.value = errorMessage(e)
+      if (!allLoaded) startupError.value = listError.value
+    }
   } finally {
     if (token === revision) loading.value = false
   }
+}
+async function openRegistry() {
+  await refresh()
+  if (!startupError.value) await refreshWork()
 }
 interface ListPosition {
   keys: string[]
@@ -467,8 +481,7 @@ watch(
   { flush: 'sync' },
 )
 onMounted(() => {
-  void refresh()
-  void refreshWork()
+  void openRegistry()
   scheduleMidnight()
   window.addEventListener('focus', refreshOnFocus)
   document.addEventListener('visibilitychange', refreshOnFocus)
@@ -495,7 +508,7 @@ onUnmounted(() => {
         :key="item.id"
         :data-test="'open-' + item.id"
         :aria-current="department === item.id ? 'page' : undefined"
-        :disabled="navigationBusy"
+        :disabled="navigationBusy || recoveryVisible"
         type="button"
         @click="navigate(item.id, $event)"
       >
@@ -522,7 +535,13 @@ onUnmounted(() => {
         Ponów otwarcie karty
       </button>
     </div>
-    <template v-if="page === 'list'">
+    <RegistryRecovery
+      v-if="recoveryVisible"
+      :message="startupError"
+      :loading="loading"
+      @retry="openRegistry"
+    />
+    <template v-else-if="page === 'list'">
       <div class="heading">
         <h1 ref="listHeading" tabindex="-1">Kartoteka</h1>
         <button
