@@ -38,6 +38,12 @@ Pobierz zweryfikowany DMG na drugi komputer z układem Apple. Otwórz obraz, prz
 
 Wypchnij [tag odpowiadający wersji aplikacji](../CONTRIBUTING.md#publikacja-instalatorów-dla-schronisk). Oddzielny runner podpisuje aplikację z włączonym Hardened Runtime oraz obraz DMG. Do Apple wysyła gotowy DMG. Po akceptacji dołącza potwierdzenie notaryzacji do obrazu i sprawdza podpisy oraz ocenę Gatekeepera dla obrazu i aplikacji odczytanej z niego. Pęk kluczy jest tymczasowy. Błąd na dowolnym etapie blokuje publikację obu instalatorów.
 
-Jeśli certyfikat wygaśnie albo hasło aplikacji zostanie unieważnione, przygotuj nowe dane i ponów konfigurację. Jeśli Apple zwróci status `Invalid`, odczytaj identyfikator zgłoszenia z logu i pobierz raport przez `xcrun notarytool log`. Po przekroczeniu limitu oczekiwania sprawdź status zgłoszenia w Apple przed kolejną próbą.
+Jeśli certyfikat wygaśnie albo hasło aplikacji zostanie unieważnione, przygotuj nowe dane i ponów konfigurację. Jeśli Apple zwróci status `Invalid`, odczytaj identyfikator zgłoszenia z logu i pobierz raport przez `xcrun notarytool log`. Po wysłaniu pliku do Apple zadanie `sign-macos` zapisuje identyfikator zgłoszenia, a GitHub przechowuje przez siedem dni zaszyfrowany obraz w artefakcie `pending-macos-…`. Do czasu zakończenia weryfikacji zachowaj to samo hasło aplikacji. Zmiana tego hasła uniemożliwi odszyfrowanie wcześniejszego obrazu.
+
+### Jeśli Apple potrzebuje więcej czasu
+
+Gdy `verify-macos` przekroczy limit oczekiwania, otwórz **ten sam przebieg** w Actions i ponów tylko nieudane zadania (**Re-run failed jobs**). Weryfikacja użyje tego samego zgłoszenia i sprawdzi sumę SHA-256 obrazu. Nie wybieraj ponownego wykonania wszystkich zadań, bo utworzy to nowy obraz. Do instalacji służy tylko końcowy artefakt **ewidencja-macos-arm64**.
+
+Jeżeli utracono wcześniejszy DMG, na przykład po wygaśnięciu artefaktu, można rozpocząć nową próbę ręczną z `main` i podać poprzedni identyfikator Apple w polu `previous_submission`. Przed wysłaniem nowego obrazu skrypt sprawdzi stan poprzedniego zgłoszenia tej wersji. Przy odrzuceniu przerwie pracę. Nowy podpis z datą tworzy inny plik, który wymaga osobnej notaryzacji.
 
 [Dokumentacja Apple o pakowaniu i notaryzacji](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution) · [Certyfikaty na runnerach GitHub Actions](https://docs.github.com/en/actions/how-tos/deploy/deploy-to-third-party-platforms/sign-xcode-applications)

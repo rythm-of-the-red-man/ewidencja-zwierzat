@@ -15,8 +15,8 @@ product="Ewidencja schroniska"
 app="app/$product.app"
 plist="$app/Contents/Info.plist"
 version=$(plutil -extract CFBundleShortVersionString raw "$plist")
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-[[ $(plutil -extract CFBundleIdentifier raw "$plist") == pl.ewidencjaschroniska.desktop ]]
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Nieprawidłowe dane lub suma kontrolna w wierszu $LINENO." >&2; exit 1; }
+[[ $(plutil -extract CFBundleIdentifier raw "$plist") == pl.ewidencjaschroniska.desktop ]] || { echo "::error::Nieprawidłowe dane lub suma kontrolna w wierszu $LINENO." >&2; exit 1; }
 case "$GITHUB_EVENT_NAME:$GITHUB_REF" in
   "push:refs/tags/v$version"|"workflow_dispatch:refs/heads/main") ;;
   *) echo 'Nieprawidłowe źródło wydania lub wersja aplikacji nie pasuje do tagu.' >&2; exit 1 ;;
@@ -25,10 +25,7 @@ lipo "$app/Contents/MacOS/ewidencja-schroniska" -verify_arch arm64
 
 work=$(mktemp -d "$RUNNER_TEMP/sign-macos.XXXXXXXX")
 keychain="$work/signing.keychain-db"
-mount="$work/mounted"
-mounted=false
 cleanup() {
-  if [[ "$mounted" == true ]]; then hdiutil detach "$mount" || true; fi
   if [[ -f "$keychain" ]]; then security delete-keychain "$keychain" || true; fi
   rm -rf "$work"
 }
@@ -65,7 +62,7 @@ if [[ -z "$identity" || "$identity" == *$'\n'* ]]; then
 fi
 fingerprint=$(awk '{print $2}' <<< "$identity")
 team=$(sed -En 's/.*\(([A-Z0-9]{10})\)".*/\1/p' <<< "$identity")
-[[ "$fingerprint" =~ ^[0-9A-Fa-f]{40}$ && "$team" =~ ^[A-Z0-9]{10}$ ]]
+[[ "$fingerprint" =~ ^[0-9A-Fa-f]{40}$ && "$team" =~ ^[A-Z0-9]{10}$ ]] || { echo "::error::Nieprawidłowe dane lub suma kontrolna w wierszu $LINENO." >&2; exit 1; }
 
 echo "Podpisywanie aplikacji"
 codesign --force --sign "$fingerprint" --options runtime --timestamp "$app"
@@ -78,24 +75,31 @@ codesign --sign "$fingerprint" --timestamp "$dmg"
 security delete-keychain "$keychain"
 codesign --verify --strict --verbose=2 "$dmg"
 
-echo "Notaryzacja obrazu DMG"
-xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" \
-  --team-id "$team" --wait --timeout 35m --output-format json > "$work/submission.json"
-unset APPLE_ID APPLE_PASSWORD
-jq '{id,status,message}' "$work/submission.json"
-jq -e '.status == "Accepted"' "$work/submission.json" >/dev/null
-xcrun stapler staple "$dmg"
-xcrun stapler validate "$dmg"
-hdiutil verify "$dmg"
-codesign --verify --strict --verbose=2 "$dmg"
-spctl --assess --type open --context context:primary-signature -vv "$dmg"
+# A lost, timestamped image cannot be recreated byte for byte. For manual
+# recovery, report the previous decision before sending the replacement.
+uuid='^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$'
+if [[ -n "${PREVIOUS_SUBMISSION:-}" ]]; then
+  [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$PREVIOUS_SUBMISSION" =~ $uuid ]] || { echo "::error::Nieprawidłowe dane lub suma kontrolna w wierszu $LINENO." >&2; exit 1; }
+  xcrun notarytool info "$PREVIOUS_SUBMISSION" --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" \
+    --team-id "$team" --output-format json > "$work/previous.json"
+  jq -e --arg name "$(basename "$dmg")" 'select(.name == $name) | {id,status}' "$work/previous.json"
+  jq -e '.status == "Accepted" or .status == "In Progress"' "$work/previous.json" >/dev/null
+fi
 
-# Verify the exact bundle users will copy from the notarized image.
-hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$mount" "$dmg"
-mounted=true
-codesign --verify --deep --strict --verbose=2 "$mount/$product.app"
-spctl --assess --type execute -vv "$mount/$product.app"
-hdiutil detach "$mount"
-mounted=false
-mkdir verified
-mv "$dmg" verified/
+# Only an encrypted copy is stored in the public repository's interim artifacts.
+# The digest goes to the next job over a separate, trusted Actions output.
+printf '%s\n' "$APPLE_PASSWORD" | /usr/bin/openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 \
+  -md sha256 -pass stdin -in "$dmg" -out pending.dmg.enc
+echo "Wysyłanie podpisanego obrazu do Apple"
+xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" \
+  --team-id "$team" --no-wait --output-format json > "$work/submission.json"
+unset APPLE_ID APPLE_PASSWORD
+submission=$(jq -er '.id' "$work/submission.json")
+[[ "$submission" =~ $uuid ]] || { echo "::error::Nieprawidłowe dane lub suma kontrolna w wierszu $LINENO." >&2; exit 1; }
+echo "Identyfikator zgłoszenia Apple: $submission"
+{
+  echo "submission=$submission"
+  echo "team=$team"
+  echo "version=$version"
+  echo "sha256=$(shasum -a 256 "$dmg" | awk '{print $1}')"
+} >> "$GITHUB_OUTPUT"

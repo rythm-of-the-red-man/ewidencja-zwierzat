@@ -8,6 +8,10 @@ on:
         description: Podpisz i sprawdź DMG z main bez publikacji
         type: boolean
         default: false
+      previous_submission:
+        description: Opcjonalny identyfikator Apple do sprawdzenia przed odtworzeniem utraconego DMG
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -88,6 +92,11 @@ jobs:
     runs-on: macos-15
     environment: macos-signing
     timeout-minutes: 50
+    outputs:
+      submission: ${{ steps.sign.outputs.submission }}
+      team: ${{ steps.sign.outputs.team }}
+      version: ${{ steps.sign.outputs.version }}
+      sha256: ${{ steps.sign.outputs.sha256 }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -100,13 +109,49 @@ jobs:
         run: |
           mkdir app
           tar -xzf macos-app.tar.gz -C app
-      - name: Podpisz aplikację i DMG, uzyskaj notaryzację Apple i sprawdź Gatekeeper
+      - name: Podpisz aplikację i DMG, wyślij obraz do Apple
+        id: sign
         env:
+          PREVIOUS_SUBMISSION: ${{ inputs.previous_submission }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
         run: bash .github/scripts/sign_macos.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: pending-macos-${{ steps.sign.outputs.submission }}
+          path: pending.dmg.enc
+          if-no-files-found: error
+          retention-days: 7
+
+  verify-macos:
+    needs: sign-macos
+    runs-on: macos-15
+    environment: macos-signing
+    timeout-minutes: 75
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: pending-macos-${{ needs.sign-macos.outputs.submission }}
+          github-token: ${{ github.token }}
+          run-id: ${{ github.run_id }}
+      - name: Uzyskaj decyzję Apple i sprawdź gotowy instalator
+        env:
+          SUBMISSION_ID: ${{ needs.sign-macos.outputs.submission }}
+          TEAM_ID: ${{ needs.sign-macos.outputs.team }}
+          APP_VERSION: ${{ needs.sign-macos.outputs.version }}
+          DMG_SHA256: ${{ needs.sign-macos.outputs.sha256 }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+        run: bash .github/scripts/verify_macos.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ewidencja-macos-arm64
@@ -115,7 +160,7 @@ jobs:
 
   publish:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: [windows, sign-macos]
+    needs: [windows, verify-macos]
     runs-on: ubuntu-latest
     concurrency: release-${{ github.ref }}
     permissions:
