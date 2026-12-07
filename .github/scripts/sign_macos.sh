@@ -20,7 +20,7 @@ case "$GITHUB_EVENT_NAME:$GITHUB_REF" in
   "push:refs/tags/v$version"|"workflow_dispatch:refs/heads/main") ;;
   *) echo 'Nieprawidłowe źródło wydania lub wersja aplikacji nie pasuje do tagu.' >&2; exit 1 ;;
 esac
-lipo -verify_arch arm64 "$app/Contents/MacOS/ewidencja-schroniska"
+lipo "$app/Contents/MacOS/ewidencja-schroniska" -verify_arch arm64
 
 work=$(mktemp -d "$RUNNER_TEMP/sign-macos.XXXXXXXX")
 keychain="$work/signing.keychain-db"
